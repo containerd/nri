@@ -110,9 +110,10 @@ type (
 	User                     = api.User
 	Image                    = api.Image
 
-	Event         = api.Event
-	EventMask     = api.EventMask
-	FailurePolicy = api.FailurePolicy
+	Event          = api.Event
+	EventMask      = api.EventMask
+	FailurePolicy  = api.FailurePolicy
+	CapabilityMask = api.CapabilityMask
 )
 
 // Aliased consts for api/api.proto.

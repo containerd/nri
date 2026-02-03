@@ -38,6 +38,7 @@ import (
 	nri "github.com/containerd/nri/pkg/adaptation"
 	"github.com/containerd/nri/pkg/api"
 	nriplugin "github.com/containerd/nri/pkg/plugin"
+	"github.com/containerd/nri/pkg/stub"
 	validator "github.com/containerd/nri/plugins/default-validator/builtin"
 )
 
@@ -3243,6 +3244,138 @@ func TestNRIVersionExchange(t *testing.T) {
 		require.Equal(t, runtimeName, s.plugins[0].RuntimeName())
 		require.Equal(t, runtimeVersion, s.plugins[0].RuntimeVersion())
 		require.Equal(t, nriVersion, s.plugins[0].RuntimeNRIVersion())
+	})
+}
+
+func TestAdvertisedNRICapabilities(t *testing.T) {
+	s := &Suite{}
+
+	setup := func(t *testing.T) {
+		s.Prepare(t, &mockRuntime{})
+	}
+
+	t.Run("should be passed to plugins", func(t *testing.T) {
+		setup(t)
+
+		var (
+			runtimeName           = "test-runtime"
+			runtimeVersion        = "1.2.3"
+			supportedCapabilities = []api.Capability{
+				api.Capability_ADJUST_POSIX_RLIMITS,
+				api.Capability_INPUT_POSIX_RLIMITS,
+				api.Capability_ADJUST_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_IP_ADDRESSES,
+				api.Capability_ADJUST_LINUX_CONTAINER_ARGS,
+			}
+		)
+
+		s.runtime.name = runtimeName
+		s.runtime.version = runtimeVersion
+		s.runtime.options = append(s.runtime.options,
+			nri.WithSupportedCapabilities(
+				api.NewCapabilityMask(supportedCapabilities...),
+			),
+		)
+
+		s.Startup()
+		s.StartPlugins(&mockPlugin{idx: "00", name: "test"})
+		s.WaitForPluginsToSync(s.plugin("00-test"))
+
+		require.Equal(t, runtimeName, s.plugins[0].RuntimeName())
+		require.Equal(t, runtimeVersion, s.plugins[0].RuntimeVersion())
+		require.Equal(t, api.NewCapabilityMask(supportedCapabilities...),
+			s.plugins[0].RuntimeCapabilities())
+	})
+
+	t.Run("should allow startup of plugins with satisfied capability requirements", func(t *testing.T) {
+		setup(t)
+
+		var (
+			runtimeName           = "test-runtime"
+			runtimeVersion        = "1.2.3"
+			supportedCapabilities = []api.Capability{
+				api.Capability_ADJUST_POSIX_RLIMITS,
+				api.Capability_INPUT_POSIX_RLIMITS,
+				api.Capability_ADJUST_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_IP_ADDRESSES,
+				api.Capability_ADJUST_LINUX_CONTAINER_ARGS,
+			}
+			subsetCapabilities = []api.Capability{
+				api.Capability_INPUT_POSIX_RLIMITS,
+				api.Capability_INPUT_IP_ADDRESSES,
+				api.Capability_ADJUST_LINUX_CONTAINER_ARGS,
+			}
+			plugins = []*mockPlugin{
+				{
+					idx:  "00",
+					name: "test",
+					options: []stub.Option{
+						stub.WithRequiredRuntimeCapabilities(supportedCapabilities...),
+					},
+				},
+				{
+					idx:  "01",
+					name: "test",
+					options: []stub.Option{
+						stub.WithRequiredRuntimeCapabilities(subsetCapabilities...),
+					},
+				},
+			}
+		)
+
+		s.runtime.name = runtimeName
+		s.runtime.version = runtimeVersion
+		s.runtime.options = append(s.runtime.options,
+			nri.WithSupportedCapabilities(
+				api.NewCapabilityMask(supportedCapabilities...),
+			),
+		)
+
+		s.Startup()
+		s.StartPlugins(plugins...)
+		s.WaitForPluginsToSync(plugins[0], plugins[1])
+	})
+
+	t.Run("should prevent startup of plugins with unsatisfied capability requirements", func(t *testing.T) {
+		setup(t)
+
+		var (
+			runtimeName           = "test-runtime"
+			runtimeVersion        = "1.2.3"
+			supportedCapabilities = []api.Capability{
+				api.Capability_ADJUST_POSIX_RLIMITS,
+				api.Capability_INPUT_POSIX_RLIMITS,
+				api.Capability_ADJUST_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_LINUX_IO_PRIORITY,
+				api.Capability_INPUT_IP_ADDRESSES,
+				api.Capability_ADJUST_LINUX_CONTAINER_ARGS,
+			}
+			requiredCapabilities = []api.Capability{
+				api.Capability_ADJUST_LINUX_SCHEDULING_POLICY,
+			}
+			plugin = &mockPlugin{
+				idx:  "00",
+				name: "test",
+				options: []stub.Option{
+					stub.WithRequiredRuntimeCapabilities(requiredCapabilities...),
+				},
+			}
+		)
+
+		s.runtime.name = runtimeName
+		s.runtime.version = runtimeVersion
+		s.runtime.options = append(s.runtime.options,
+			nri.WithSupportedCapabilities(
+				api.NewCapabilityMask(supportedCapabilities...),
+			),
+		)
+
+		s.Startup()
+		err := plugin.Start(s.dir)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "lacks required capabilities")
 	})
 }
 

@@ -20,6 +20,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -230,4 +233,55 @@ func TestFailedStartupReleasesClaims(t *testing.T) {
 
 	syncErr = nil
 	require.NoError(t, r.startPlugins(), "startup after a failed one")
+}
+
+// A connection which NRI has accepted but which never registers must
+// not outlive the runtime either.
+func TestAcceptedConnectionIsClosedWithTheRuntime(t *testing.T) {
+	var (
+		syncFn = func(ctx context.Context, cb SyncCB) error {
+			_, err := cb(ctx, nil, nil)
+			return err
+		}
+		updateFn = func(context.Context, []*ContainerUpdate) ([]*ContainerUpdate, error) {
+			return nil, nil
+		}
+	)
+
+	// Avoid t.TempDir() to keep Unix socket paths below platform limits.
+	dir, err := os.MkdirTemp("", "nri-")
+	require.NoError(t, err)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+
+	socket := filepath.Join(dir, "nri.sock")
+	r, err := New("test", "0.0.1", syncFn, updateFn,
+		WithSocketPath(socket),
+		WithPluginPath(filepath.Join(dir, "plugins")),
+	)
+	require.NoError(t, err)
+	require.NoError(t, r.Start())
+	t.Cleanup(r.Stop)
+
+	conn, err := net.Dial("unix", socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+
+	// The plugin never registers, so wait for the accept itself.
+	require.Eventually(t, func() bool {
+		r.registry.Lock()
+		defer r.registry.Unlock()
+		return len(r.registry.accepted) == 1
+	}, 2*time.Second, 10*time.Millisecond, "the accepted connection")
+
+	r.Stop()
+
+	// Closing it surfaces as EOF or as a reset, depending on which side
+	// got there first. Either is fine. What must not happen is the read
+	// running into its deadline on a connection still waiting to be
+	// served.
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+	_, err = conn.Read(make([]byte, 1))
+	require.Error(t, err, "an accepted connection after the runtime stopped")
+	require.NotErrorIs(t, err, os.ErrDeadlineExceeded,
+		"the connection of a plugin which never registered")
 }

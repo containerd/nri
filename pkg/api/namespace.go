@@ -20,6 +20,19 @@ import (
 	rspec "github.com/opencontainers/runtime-spec/specs-go"
 )
 
+// Linux namespace types, as used in the Type field of LinuxNamespace. The
+// values come from the OCI runtime spec.
+const (
+	NamespaceTypeNetwork = string(rspec.NetworkNamespace)
+	NamespaceTypePID     = string(rspec.PIDNamespace)
+	NamespaceTypeIPC     = string(rspec.IPCNamespace)
+	NamespaceTypeUTS     = string(rspec.UTSNamespace)
+	NamespaceTypeUser    = string(rspec.UserNamespace)
+	NamespaceTypeCgroup  = string(rspec.CgroupNamespace)
+	NamespaceTypeMount   = string(rspec.MountNamespace)
+	NamespaceTypeTime    = string(rspec.TimeNamespace)
+)
+
 // FromOCILinuxNamespaces returns a namespace slice from an OCI runtime Spec.
 func FromOCILinuxNamespaces(o []rspec.LinuxNamespace) []*LinuxNamespace {
 	var namespaces []*LinuxNamespace

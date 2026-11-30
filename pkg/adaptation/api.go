@@ -88,6 +88,9 @@ type (
 	Mount                    = api.Mount
 	LinuxContainer           = api.LinuxContainer
 	LinuxNamespace           = api.LinuxNamespace
+	LinuxNamespaceInfo       = api.LinuxNamespaceInfo
+	LinuxIDMapping           = api.LinuxIDMapping
+	NamespaceMode            = api.NamespaceMode
 	LinuxResources           = api.LinuxResources
 	LinuxCPU                 = api.LinuxCPU
 	LinuxMemory              = api.LinuxMemory
@@ -142,6 +145,21 @@ const (
 	ContainerState_CONTAINER_RUNNING = api.ContainerState_CONTAINER_RUNNING
 	ContainerState_CONTAINER_STOPPED = api.ContainerState_CONTAINER_STOPPED
 	ContainerState_CONTAINER_EXITED  = api.ContainerState_CONTAINER_STOPPED
+
+	NamespaceMode_NAMESPACE_UNKNOWN   = api.NamespaceMode_NAMESPACE_UNKNOWN
+	NamespaceMode_NAMESPACE_NODE      = api.NamespaceMode_NAMESPACE_NODE
+	NamespaceMode_NAMESPACE_POD       = api.NamespaceMode_NAMESPACE_POD
+	NamespaceMode_NAMESPACE_CONTAINER = api.NamespaceMode_NAMESPACE_CONTAINER
+	NamespaceMode_NAMESPACE_TARGET    = api.NamespaceMode_NAMESPACE_TARGET
+
+	NamespaceTypeNetwork = api.NamespaceTypeNetwork
+	NamespaceTypePID     = api.NamespaceTypePID
+	NamespaceTypeIPC     = api.NamespaceTypeIPC
+	NamespaceTypeUTS     = api.NamespaceTypeUTS
+	NamespaceTypeUser    = api.NamespaceTypeUser
+	NamespaceTypeCgroup  = api.NamespaceTypeCgroup
+	NamespaceTypeMount   = api.NamespaceTypeMount
+	NamespaceTypeTime    = api.NamespaceTypeTime
 
 	SecurityProfile_RUNTIME_DEFAULT = api.SecurityProfile_RUNTIME_DEFAULT
 	SecurityProfile_UNCONFINED      = api.SecurityProfile_UNCONFINED

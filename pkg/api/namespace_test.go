@@ -50,6 +50,67 @@ func TestNamespaceTypeConstants(t *testing.T) {
 		"the network namespace is spelled %q on the wire", "network")
 }
 
+func TestNamespaceConstructors(t *testing.T) {
+	join := api.JoinNamespace(api.NamespaceTypeNetwork, "/run/netns/x")
+	require.Equal(t, &api.LinuxNamespace{Type: "network", Path: "/run/netns/x"}, join)
+	require.True(t, join.IsJoined())
+	require.False(t, join.IsUnshared())
+
+	unshare := api.UnshareNamespace(api.NamespaceTypePID)
+	require.Equal(t, &api.LinuxNamespace{Type: "pid"}, unshare)
+	require.True(t, unshare.IsUnshared())
+	require.False(t, unshare.IsJoined())
+
+	var nilNamespace *api.LinuxNamespace
+	require.False(t, nilNamespace.IsUnshared())
+	require.False(t, nilNamespace.IsJoined())
+}
+
+func TestFindNamespace(t *testing.T) {
+	nss := []*api.LinuxNamespace{
+		nil,
+		{Type: api.NamespaceTypeIPC, Path: "/proc/1/ns/ipc"},
+		{Type: api.NamespaceTypeNetwork, Path: "/run/netns/x"},
+	}
+
+	found := api.FindNamespace(nss, api.NamespaceTypeNetwork)
+	require.Equal(t, "/run/netns/x", found.GetPath())
+	require.False(t, api.InheritsRuntimeNamespace(nss, api.NamespaceTypeNetwork))
+
+	for _, tc := range []struct {
+		name   string
+		nss    []*api.LinuxNamespace
+		nsType string
+	}{
+		{"missing type", nss, api.NamespaceTypePID},
+		{"nil slice", nil, api.NamespaceTypeNetwork},
+		{"empty slice", []*api.LinuxNamespace{}, api.NamespaceTypeNetwork},
+		{"abbreviated name", nss, "net"},
+		{"empty name", nss, ""},
+		{"wrong case", nss, "NETWORK"},
+		{"only a nil entry", []*api.LinuxNamespace{nil}, api.NamespaceTypeNetwork},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Nil(t, api.FindNamespace(tc.nss, tc.nsType))
+			require.Equal(t, "", api.FindNamespace(tc.nss, tc.nsType).GetPath())
+			require.True(t, api.InheritsRuntimeNamespace(tc.nss, tc.nsType))
+		})
+	}
+}
+
+func TestAdjustmentNamespaceHelpers(t *testing.T) {
+	adjust := &api.ContainerAdjustment{}
+	adjust.JoinNamespace(api.NamespaceTypeNetwork, "/run/netns/x")
+	adjust.UnshareNamespace(api.NamespaceTypePID)
+	adjust.RemoveNamespace(&api.LinuxNamespace{Type: api.NamespaceTypeIPC})
+
+	require.Equal(t, []*api.LinuxNamespace{
+		api.JoinNamespace(api.NamespaceTypeNetwork, "/run/netns/x"),
+		api.UnshareNamespace(api.NamespaceTypePID),
+		{Type: api.MarkForRemoval(api.NamespaceTypeIPC)},
+	}, adjust.GetLinux().GetNamespaces())
+}
+
 func TestNamespaceModeZeroValue(t *testing.T) {
 	require.Equal(t, api.NamespaceMode_NAMESPACE_UNKNOWN, api.NamespaceMode(0),
 		"an unset namespace mode must not decode as a real mode")

@@ -93,3 +93,50 @@ func findNamespaceInfo(infos []*LinuxNamespaceInfo, nsType string) *LinuxNamespa
 	}
 	return nil
 }
+
+// JoinNamespace returns a namespace entry for joining the namespace at path.
+func JoinNamespace(nsType, path string) *LinuxNamespace {
+	return &LinuxNamespace{
+		Type: nsType,
+		Path: path,
+	}
+}
+
+// UnshareNamespace returns a namespace entry for creating a new namespace of
+// the given type.
+func UnshareNamespace(nsType string) *LinuxNamespace {
+	return &LinuxNamespace{
+		Type: nsType,
+	}
+}
+
+// IsUnshared returns true if the entry asks for a new namespace.
+func (n *LinuxNamespace) IsUnshared() bool {
+	if n == nil {
+		return false
+	}
+	_, removed := n.IsMarkedForRemoval()
+	return !removed && n.GetPath() == ""
+}
+
+// IsJoined returns true if the entry names a namespace to join.
+func (n *LinuxNamespace) IsJoined() bool {
+	return n.GetPath() != ""
+}
+
+// FindNamespace returns the entry of the given type, or nil if the slice has
+// no such entry.
+func FindNamespace(nss []*LinuxNamespace, nsType string) *LinuxNamespace {
+	for _, ns := range nss {
+		if ns != nil && ns.GetType() == nsType {
+			return ns
+		}
+	}
+	return nil
+}
+
+// InheritsRuntimeNamespace returns true if the slice has no entry of the
+// given type. Such a container inherits the namespace of the runtime.
+func InheritsRuntimeNamespace(nss []*LinuxNamespace, nsType string) bool {
+	return FindNamespace(nss, nsType) == nil
+}

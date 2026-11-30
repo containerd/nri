@@ -49,3 +49,83 @@ func TestNamespaceTypeConstants(t *testing.T) {
 	require.Equal(t, "network", api.NamespaceTypeNetwork,
 		"the network namespace is spelled %q on the wire", "network")
 }
+
+func TestNamespaceModeZeroValue(t *testing.T) {
+	require.Equal(t, api.NamespaceMode_NAMESPACE_UNKNOWN, api.NamespaceMode(0),
+		"an unset namespace mode must not decode as a real mode")
+}
+
+func TestNamespaceInfoPredicates(t *testing.T) {
+	// 5 is a mode a newer runtime may send and this build does not know.
+	const unknownToThisBuild = api.NamespaceMode(5)
+
+	for _, tc := range []struct {
+		name      string
+		mode      api.NamespaceMode
+		reported  bool
+		host      bool
+		podShared bool
+		private   bool
+		target    bool
+	}{
+		{name: "unknown", mode: api.NamespaceMode_NAMESPACE_UNKNOWN},
+		{name: "node", mode: api.NamespaceMode_NAMESPACE_NODE, reported: true, host: true},
+		{name: "pod", mode: api.NamespaceMode_NAMESPACE_POD, reported: true, podShared: true},
+		{name: "container", mode: api.NamespaceMode_NAMESPACE_CONTAINER, reported: true, private: true},
+		{name: "target", mode: api.NamespaceMode_NAMESPACE_TARGET, reported: true, target: true},
+		{name: "mode this build does not know", mode: unknownToThisBuild, reported: true},
+	} {
+		for _, path := range []string{"", "/proc/1/ns/net"} {
+			t.Run(tc.name+" path="+path, func(t *testing.T) {
+				info := &api.LinuxNamespaceInfo{
+					Type: api.NamespaceTypeNetwork,
+					Path: path,
+					Mode: tc.mode,
+				}
+
+				require.Equal(t, tc.reported, info.IsReported(), "IsReported")
+				require.Equal(t, tc.host, info.IsHost(), "IsHost")
+				require.Equal(t, tc.podShared, info.IsPodShared(), "IsPodShared")
+				require.Equal(t, tc.private, info.IsPrivate(), "IsPrivate")
+				require.Equal(t, tc.target, info.IsTarget(), "IsTarget")
+			})
+		}
+	}
+
+	t.Run("nil receiver", func(t *testing.T) {
+		var info *api.LinuxNamespaceInfo
+
+		require.False(t, info.IsReported())
+		require.False(t, info.IsHost())
+		require.False(t, info.IsPodShared())
+		require.False(t, info.IsPrivate())
+		require.False(t, info.IsTarget())
+	})
+}
+
+func TestNamespaceInfoTargetID(t *testing.T) {
+	info := &api.LinuxNamespaceInfo{
+		Type:     api.NamespaceTypePID,
+		Mode:     api.NamespaceMode_NAMESPACE_POD,
+		TargetId: "ctr-0",
+	}
+
+	require.False(t, info.IsTarget(), "the mode alone decides IsTarget")
+	require.Equal(t, "ctr-0", info.GetTargetId())
+
+	info.Mode = api.NamespaceMode_NAMESPACE_TARGET
+	require.True(t, info.IsTarget())
+	require.Equal(t, "ctr-0", info.GetTargetId())
+}
+
+func TestEffectiveNamespacesAccessors(t *testing.T) {
+	var (
+		pod *api.PodSandbox
+		ctr *api.Container
+	)
+
+	require.Nil(t, pod.GetLinux().GetEffectiveNamespaces())
+	require.Nil(t, pod.GetLinux().GetUidMappings())
+	require.Nil(t, pod.GetLinux().GetGidMappings())
+	require.Nil(t, ctr.GetLinux().GetEffectiveNamespaces())
+}

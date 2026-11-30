@@ -49,3 +49,47 @@ func FromOCILinuxNamespaces(o []rspec.LinuxNamespace) []*LinuxNamespace {
 func (n *LinuxNamespace) IsMarkedForRemoval() (string, bool) {
 	return IsMarkedForRemoval(n.Type)
 }
+
+// IsReported returns true if the runtime reported a mode for the namespace.
+// A mode this version of the API does not know counts as reported.
+func (i *LinuxNamespaceInfo) IsReported() bool {
+	return i.GetMode() != NamespaceMode_NAMESPACE_UNKNOWN
+}
+
+// IsHost returns true if the namespace is the namespace of the node.
+func (i *LinuxNamespaceInfo) IsHost() bool {
+	return i.GetMode() == NamespaceMode_NAMESPACE_NODE
+}
+
+// IsPodShared returns true if the namespace is the namespace of the pod.
+func (i *LinuxNamespaceInfo) IsPodShared() bool {
+	return i.GetMode() == NamespaceMode_NAMESPACE_POD
+}
+
+// IsPrivate returns true if the namespace is private to the container.
+func (i *LinuxNamespaceInfo) IsPrivate() bool {
+	return i.GetMode() == NamespaceMode_NAMESPACE_CONTAINER
+}
+
+// IsTarget returns true if the namespace is the namespace of another
+// container. GetTargetId returns the id of that container.
+func (i *LinuxNamespaceInfo) IsTarget() bool {
+	return i.GetMode() == NamespaceMode_NAMESPACE_TARGET
+}
+
+// isHostNamespace returns whether the namespace is the namespace of the
+// node, and whether the runtime reported it.
+func isHostNamespace(i *LinuxNamespaceInfo) (bool, bool) {
+	return i.IsHost(), i.IsReported()
+}
+
+// findNamespaceInfo returns the entry of the given type, or nil if the slice
+// has no such entry.
+func findNamespaceInfo(infos []*LinuxNamespaceInfo, nsType string) *LinuxNamespaceInfo {
+	for _, i := range infos {
+		if i != nil && i.GetType() == nsType {
+			return i
+		}
+	}
+	return nil
+}

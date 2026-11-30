@@ -427,7 +427,7 @@ message PodSandbox {
   map<string, string> annotations = 6;
   string runtime_handler = 7;
   LinuxPodSandbox linux = 8;
-  uint32 pid = 9; // for NRI v1 emulation
+  uint32 pid = 9;
   repeated string ips = 10;
 }
 
@@ -436,9 +436,9 @@ message LinuxPodSandbox {
   LinuxResources pod_overhead = 1;
   LinuxResources pod_resources = 2;
   string cgroup_parent = 3;
-  string cgroups_path = 4; // for NRI v1 emulation
-  repeated LinuxNamespace namespaces = 5; // for NRI v1 emulation
-  LinuxResources resources = 6; // for NRI v1 emulation
+  string cgroups_path = 4;
+  repeated LinuxNamespace namespaces = 5;
+  LinuxResources resources = 6;
 }
 
 // Container metadata that is considered relevant for a plugin.
@@ -454,7 +454,7 @@ message Container {
   repeated Mount mounts = 9;
   Hooks hooks = 10;
   LinuxContainer linux = 11;
-  uint32 pid = 12; // for NRI v1 emulation
+  uint32 pid = 12;
   repeated POSIXRlimit rlimits = 13;
   int64 created_at = 14;
   int64 started_at = 15;
@@ -577,7 +577,7 @@ message LinuxResources {
   OptionalString blockio_class = 4;
   OptionalString rdt_class = 5;
   map<string, string> unified = 6;
-  repeated LinuxDeviceCgroup devices = 7; // for NRI v1 emulation
+  repeated LinuxDeviceCgroup devices = 7;
   LinuxPids pids = 8;
 }
 

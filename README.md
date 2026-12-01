@@ -191,6 +191,20 @@ tells these two apart. Such a runtime also has no notion of a single
 live instance, so it has no handover to report: every instance which
 registers with an indexed name receives events.
 
+The WASM plugin API version (`PluginPluginAPIVersion`) has been bumped.
+Existing WASM plugin binaries need to be recompiled. Old WASM binaries
+will fail to load.
+
+Note that one particular consequence of these plugin update semantics
+is that while it used to be possible to run two or more external plugins
+of the same indexed name, this is not possible any more. Any registered
+external plugin will retire an existing plugin with an identical index
+and name. This applies to all plugins, external validators included.
+
+The current plan to is to provide more configurable control over this
+by introducing plugin authentication, and related limitations for how
+and when an authenticated external plugin can be replaced by another.
+
 ### Request Errors, Timeouts and Failure Policy
 
 NRI calls plugins in index order for each lifecycle event. If a plugin

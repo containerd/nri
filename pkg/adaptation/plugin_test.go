@@ -20,11 +20,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/containerd/ttrpc"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -58,6 +62,7 @@ func testPlugin(policy *FailurePolicy) *plugin {
 		base:   "test",
 		policy: policy,
 		impl:   &pluginType{builtinImpl: &builtin.BuiltinPlugin{}},
+		r:      &Adaptation{registry: newRegistry(maxRetiredPlugins)},
 	}
 }
 
@@ -197,4 +202,86 @@ func TestHandleRequestError(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A failed startup must release the names it claimed. Otherwise the next
+// startup attempt finds them taken by plugins which never ran.
+func TestFailedStartupReleasesClaims(t *testing.T) {
+	var (
+		syncErr error
+		syncFn  = func(ctx context.Context, cb SyncCB) error {
+			_, err := cb(ctx, nil, nil)
+			if err != nil {
+				return err
+			}
+			return syncErr
+		}
+		updateFn = func(context.Context, []*ContainerUpdate) ([]*ContainerUpdate, error) {
+			return nil, nil
+		}
+	)
+
+	r, err := New("test", "0.0.1", syncFn, updateFn,
+		WithPluginPath(t.TempDir()),
+		WithDisabledExternalConnections(),
+		WithBuiltinPlugins(&builtin.BuiltinPlugin{Index: "10", Base: "test"}),
+	)
+	require.NoError(t, err)
+
+	syncErr = errors.New("synchronization failed")
+	require.Error(t, r.startPlugins(), "startup with a failing synchronization")
+
+	syncErr = nil
+	require.NoError(t, r.startPlugins(), "startup after a failed one")
+}
+
+// A connection which NRI has accepted but which never registers must
+// not outlive the runtime either.
+func TestAcceptedConnectionIsClosedWithTheRuntime(t *testing.T) {
+	var (
+		syncFn = func(ctx context.Context, cb SyncCB) error {
+			_, err := cb(ctx, nil, nil)
+			return err
+		}
+		updateFn = func(context.Context, []*ContainerUpdate) ([]*ContainerUpdate, error) {
+			return nil, nil
+		}
+	)
+
+	// Avoid t.TempDir() to keep Unix socket paths below platform limits.
+	dir, err := os.MkdirTemp("", "nri-")
+	require.NoError(t, err)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+
+	socket := filepath.Join(dir, "nri.sock")
+	r, err := New("test", "0.0.1", syncFn, updateFn,
+		WithSocketPath(socket),
+		WithPluginPath(filepath.Join(dir, "plugins")),
+	)
+	require.NoError(t, err)
+	require.NoError(t, r.Start())
+	t.Cleanup(r.Stop)
+
+	conn, err := net.Dial("unix", socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+
+	// The plugin never registers, so wait for the accept itself.
+	require.Eventually(t, func() bool {
+		r.registry.Lock()
+		defer r.registry.Unlock()
+		return len(r.registry.accepted) == 1
+	}, 2*time.Second, 10*time.Millisecond, "the accepted connection")
+
+	r.Stop()
+
+	// Closing it surfaces as EOF or as a reset, depending on which side
+	// got there first. Either is fine. What must not happen is the read
+	// running into its deadline on a connection still waiting to be
+	// served.
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+	_, err = conn.Read(make([]byte, 1))
+	require.Error(t, err, "an accepted connection after the runtime stopped")
+	require.NotErrorIs(t, err, os.ErrDeadlineExceeded,
+		"the connection of a plugin which never registered")
 }

@@ -513,6 +513,15 @@ func (stub *stub) isStarted() bool {
 // NRI connection, the caller must hold lock.
 func (stub *stub) close() {
 	if !stub.isStarted() {
+		// Start() sets started only as its very last statement, so a failed
+		// register() lands here holding a dialed but unusable connection.
+		// Leaving it in place is fatal for reconnection: connect() returns
+		// early whenever conn is non-nil, so every subsequent attempt
+		// re-registers over the same closed ttrpc client and fails forever.
+		// Drop it so the next connect() dials afresh, which is what this
+		// function's doc comment promises.
+		stub.conn = nil
+		stub.syncReq = nil
 		return
 	}
 

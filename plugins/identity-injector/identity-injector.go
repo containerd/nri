@@ -549,6 +549,17 @@ func (p *plugin) startCertificateWatcher(ctx context.Context, pod *api.PodSandbo
 	// Fix: under a single lock, check and register an in-flight placeholder entry up front (before setup), then
 	// fill in/replace it here and remove it on setup failure.
 	//
+	// TODO: race condition - a rebuild in progress is invisible to StopContainer. The watcher is only put in
+	// p.watchers after setup succeeds (below), so if a container is stopped while its background rebuild
+	// (Synchronize) is still waiting for the first write, StopContainer finds nothing to cancel and removes the
+	// host directory. The rebuild then finishes, registers a watcher, and rewrites certificates for a dead
+	// container: a leaked watcher and a stale directory.
+	//
+	// Possible Fix: register an entry (with its cancel func) up front, before setup, so every rebuild is "tracked" and
+	// StopContainer and Shutdown can cancel it. This is the same in-flight placeholder entry as proposed in the
+	// duplicate-watcher TODO above; on setup failure or cancellation remove it, and after setup re-check that
+	// the entry was not cancelled/removed before writing certificates.
+	//
 	// Both artifacts are on disk. Register the watcher entry now so that
 	// StopContainer/Shutdown can find and cancel it.  Doing this after setup
 	// avoids a window where StopContainer could see a half-initialised entry.

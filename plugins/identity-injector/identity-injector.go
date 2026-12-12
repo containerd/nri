@@ -755,6 +755,12 @@ func parseIdentityConfig(ctr string, annotations map[string]string) (*identityCo
 		config.BundleFileName = defaultBundleFileName
 	}
 
+	if config.CertFileName == config.KeyFileName ||
+		config.CertFileName == config.BundleFileName ||
+		config.KeyFileName == config.BundleFileName {
+		return nil, fmt.Errorf("identity artifact filenames must be distinct")
+	}
+
 	for _, filename := range []string{config.CertFileName, config.KeyFileName, config.BundleFileName} {
 		if path.IsAbs(filename) || filename == "." || filename == ".." || path.Base(filename) != filename {
 			return nil, fmt.Errorf("identity artifact filename %q must be a base name", filename)

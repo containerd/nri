@@ -236,6 +236,87 @@ func TestParseIdentityConfig_InvalidFilenames(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// TestParseIdentityConfig_DuplicateFilenames
+// ---------------------------------------------------------------------------
+
+// TestParseIdentityConfig_DuplicateFilenames ensures that cert/key/bundle
+// filenames must be distinct after defaults are applied, so that artifacts
+// cannot overwrite each other.
+func TestParseIdentityConfig_DuplicateFilenames(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		wantErr bool
+	}{
+		{
+			name:    "key collides with default cert name",
+			yaml:    `key_file_name: svid.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "cert collides with default key name",
+			yaml:    `cert_file_name: key.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "bundle collides with default cert name",
+			yaml:    `bundle_file_name: svid.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "bundle collides with default key name",
+			yaml:    `bundle_file_name: key.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "cert collides with default bundle name",
+			yaml:    `cert_file_name: bundle.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "key collides with default bundle name",
+			yaml:    `key_file_name: bundle.pem`,
+			wantErr: true,
+		},
+		{
+			name:    "cert and key explicitly identical",
+			yaml:    "cert_file_name: same.pem\nkey_file_name: same.pem",
+			wantErr: true,
+		},
+		{
+			name:    "all three identical",
+			yaml:    "cert_file_name: x.pem\nkey_file_name: x.pem\nbundle_file_name: x.pem",
+			wantErr: true,
+		},
+		{
+			name:    "all three distinct and custom",
+			yaml:    "cert_file_name: a.pem\nkey_file_name: b.pem\nbundle_file_name: c.pem",
+			wantErr: false,
+		},
+		{
+			name:    "swapped defaults are distinct",
+			yaml:    "cert_file_name: key.pem\nkey_file_name: svid.pem",
+			wantErr: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			annotations := map[string]string{identityKey: tc.yaml}
+			cfg, err := parseIdentityConfig("c0", annotations)
+			if tc.wantErr {
+				require.Error(t, err, "expected distinctness error for %q", tc.yaml)
+				require.Contains(t, err.Error(), "must be distinct")
+				require.Nil(t, cfg)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, cfg)
+		})
+	}
+}
+
+// ---------------------------------------------------------------------------
 // TestGetAnnotation
 // ---------------------------------------------------------------------------
 

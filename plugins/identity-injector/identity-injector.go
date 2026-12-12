@@ -288,6 +288,9 @@ func (p *plugin) injectIdentity(ctx context.Context, pod *api.PodSandbox, contai
 func (p *plugin) startCertificateWatcher(ctx context.Context, pod *api.PodSandbox, ctr *api.Container, pid int32, hostDir string, config *identityConfig) error {
 	watcherKey := filepath.Join(pod.GetUid(), ctr.Name)
 
+	// TODO: race condition - this check and the registration near the end of the function are separate lock
+	// sections (see the TODO at the registration site). Check-and-register an in-flight placeholder atomically
+	// under one write lock here instead of only checking under RLock.
 	// Check if watcher already exists
 	p.watchersMu.RLock()
 	if p.watchers == nil {
@@ -539,6 +542,13 @@ func (p *plugin) startCertificateWatcher(ctx context.Context, pod *api.PodSandbo
 		return setupErr
 	}
 
+	// TODO: race condition - duplicate watchers for the same container. The "already exists" check at the top of
+	// this function and this registration are separate lock sections with a long wait in between, so a background
+	// rebuild (Synchronize) and a concurrent StartContainer for the same watcherKey can both pass the check. The
+	// second registration here would overwrite the first, and the first watcher could then never be cancelled.
+	// Fix: under a single lock, check and register an in-flight placeholder entry up front (before setup), then
+	// fill in/replace it here and remove it on setup failure.
+	//
 	// Both artifacts are on disk. Register the watcher entry now so that
 	// StopContainer/Shutdown can find and cancel it.  Doing this after setup
 	// avoids a window where StopContainer could see a half-initialised entry.

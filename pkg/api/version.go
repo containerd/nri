@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/containerd/nri/pkg/version"
 )
@@ -36,6 +37,10 @@ func InferVersionFromRuntime(runtime, runtimeVersion string) (string, error) {
 	versionMap := runtimeVersionMap[runtime]
 	if versionMap == nil {
 		return UnknownVersion, fmt.Errorf("can't infer version for unknown runtime %q", runtime)
+	}
+
+	if !strings.HasPrefix(runtimeVersion, "v") {
+		runtimeVersion = "v" + runtimeVersion
 	}
 
 	tag := version.FindClosestMatch(runtimeVersion, slices.Collect(maps.Keys(versionMap)))

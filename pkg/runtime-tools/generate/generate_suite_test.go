@@ -17,7 +17,6 @@
 package generate_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/moby/sys/mountinfo"
@@ -573,10 +572,10 @@ func sharedOrSlaveMount() string {
 		return ""
 	}
 	for _, m := range mounts {
-		for opt := range strings.SplitSeq(m.Optional, " ") {
-			if strings.HasPrefix(opt, "shared:") || strings.HasPrefix(opt, "master:") {
-				return m.Mountpoint
-			}
+		_, shared := m.PeerGroup()
+		_, slave := m.Master()
+		if shared || slave {
+			return m.Mountpoint
 		}
 	}
 	return ""

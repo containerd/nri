@@ -166,6 +166,17 @@ func (a *ContainerAdjustment) AddOrReplaceNamespace(n *LinuxNamespace) {
 	a.Linux.Namespaces = append(a.Linux.Namespaces, n)
 }
 
+// JoinNamespace records that a container joins the namespace at path.
+func (a *ContainerAdjustment) JoinNamespace(nsType, path string) {
+	a.AddOrReplaceNamespace(JoinNamespace(nsType, path))
+}
+
+// UnshareNamespace records that a container gets a new namespace of the
+// given type.
+func (a *ContainerAdjustment) UnshareNamespace(nsType string) {
+	a.AddOrReplaceNamespace(UnshareNamespace(nsType))
+}
+
 // RemoveNamespace records the removal of the given namespace from a container.
 func (a *ContainerAdjustment) RemoveNamespace(n *LinuxNamespace) {
 	a.initLinuxNamespaces()

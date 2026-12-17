@@ -219,6 +219,8 @@ the first NRI, containerd and CRI-O versions each was available in.
 | process ID              | v0.2.0    | v1.7.0     | v1.26.0 |
 | Linux namespaces        | v0.2.0    | v1.7.0     | v1.26.0 |
 | IP addresses            | v0.8.0    | v2.1.0     | v1.32.0 |
+| effective namespaces    | v0.13.0   | unimplemented | unimplemented |
+| user namespace mappings | v0.13.0   | unimplemented | unimplemented |
 
 ### Container Data and Available Lifecycle Events
 
@@ -295,9 +297,25 @@ NRI, containerd and CRI-O versions each property was first available in.
 | container user, groups                 | v0.11.0   | unimplemented | unimplemented |
 | container extra status                 | v0.10.0   | unimplemented | unimplemented |
 | container image name and digests       | v0.13.0   | v2.4.0        | unimplemented |
+| effective namespaces                   | v0.13.0   | unimplemented | unimplemented |
 
 Apart from data identifying the container, these pieces of information
 represent the corresponding data in the container's [OCI Spec](https://github.com/opencontainers/runtime-spec/blob/main/spec.md).
+
+### Effective Namespaces
+
+The namespaces of type LinuxNamespace reported by NRI for pods and containers
+are the namespace entries taken from the corresponding OCI Spec. Looking at
+them alone, it is not always possible to tell how a namespace is shared. There
+are two ways to indicate a host namespace. Both a missing entry and an entry
+pointing to a host namespace mean the same. Runtimes vary how they set up the
+OCI Spec in this regard.
+
+Effective namespaces of type LinuxNamespaceInfo provides extra information to
+help with this. NRI reports a mode for each namespace it knows about. A mode
+is NODE (host namespace), POD (shared within the pod), CONTAINER (private to
+the container), or TARGET (namespace shared with another container). UNKNOWN
+or a missing entry means that the runtime reported nothing for the namespace.
 
 ### Container Adjustment
 

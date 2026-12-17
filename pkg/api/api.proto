@@ -427,7 +427,7 @@ message PodSandbox {
   map<string, string> annotations = 6;
   string runtime_handler = 7;
   LinuxPodSandbox linux = 8;
-  uint32 pid = 9; // for NRI v1 emulation
+  uint32 pid = 9;
   repeated string ips = 10;
 }
 
@@ -436,9 +436,21 @@ message LinuxPodSandbox {
   LinuxResources pod_overhead = 1;
   LinuxResources pod_resources = 2;
   string cgroup_parent = 3;
-  string cgroups_path = 4; // for NRI v1 emulation
-  repeated LinuxNamespace namespaces = 5; // for NRI v1 emulation
-  LinuxResources resources = 6; // for NRI v1 emulation
+  string cgroups_path = 4;
+  repeated LinuxNamespace namespaces = 5;
+  LinuxResources resources = 6;
+  // Information about the namespaces the runtime applied to this pod.
+  repeated LinuxNamespaceInfo effective_namespaces = 7;
+  // Uid mappings of the user namespace of this pod, as applied by the
+  // runtime. They are empty for a pod in the user namespace of the host.
+  // These are not the mappings of an idmapped mount.
+  //
+  // Empty mappings never mean an identity mapping. A runtime that cannot
+  // determine the ranges of an existing user namespace reports
+  // NAMESPACE_UNKNOWN for the user namespace.
+  repeated LinuxIDMapping uid_mappings = 8;
+  // Gid mappings of the user namespace of this pod. See uid_mappings.
+  repeated LinuxIDMapping gid_mappings = 9;
 }
 
 // Container metadata that is considered relevant for a plugin.
@@ -454,7 +466,7 @@ message Container {
   repeated Mount mounts = 9;
   Hooks hooks = 10;
   LinuxContainer linux = 11;
-  uint32 pid = 12; // for NRI v1 emulation
+  uint32 pid = 12;
   repeated POSIXRlimit rlimits = 13;
   int64 created_at = 14;
   int64 started_at = 15;
@@ -529,12 +541,73 @@ message LinuxContainer {
   map<string, LinuxNetDevice> net_devices = 10;
   LinuxScheduler scheduler = 11;
   LinuxRdt rdt = 12;
+  // Information about the namespaces the runtime applied to this container.
+  // During CreateContainer, this is a snapshot reported by the runtime and is
+  // not updated to reflect namespace adjustments made by preceding NRI plugins.
+  // The uid and gid mappings of the user namespace are reported for the pod.
+  repeated LinuxNamespaceInfo effective_namespaces = 13;
 }
 
-// A linux namespace.
+// A linux namespace, as represented in the OCI runtime spec. A missing entry
+// means that the container inherits the namespace of the runtime. An entry
+// with an empty path means that the runtime creates a new namespace. An
+// entry with a path means that the container joins the namespace at that
+// path. LinuxNamespaceInfo adds how the runtime shares a namespace.
 message LinuxNamespace {
   string type = 1;
   string path = 2;
+}
+
+// NamespaceMode tells how a namespace is shared.
+enum NamespaceMode {
+  // The runtime did not report this namespace. Nothing is known about it.
+  NAMESPACE_UNKNOWN = 0;
+  // The namespace of the node.
+  NAMESPACE_NODE = 1;
+  // The namespace of the pod, shared by the containers of the pod.
+  NAMESPACE_POD = 2;
+  // A namespace private to the container.
+  NAMESPACE_CONTAINER = 3;
+  // The namespace of the container named by target_id.
+  NAMESPACE_TARGET = 4;
+}
+
+// A single uid or gid mapping range.
+message LinuxIDMapping {
+  uint32 host_id = 1;
+  uint32 container_id = 2;
+  uint32 length = 3;
+}
+
+// LinuxNamespaceInfo adds information about the Linux namespaces of a pod or
+// a container, beyond the type and the path in LinuxNamespace. The mode
+// tells how the runtime shares a namespace.
+//
+// The entries of a container are resolved. A container of a pod on the host
+// network reports NAMESPACE_NODE. A container that shares the network
+// namespace of its pod reports NAMESPACE_POD.
+//
+// The modes in use per namespace:
+//   - network, ipc: NAMESPACE_NODE or NAMESPACE_POD.
+//   - pid: any mode. A pod reports NAMESPACE_NODE or NAMESPACE_POD.
+//   - user: NAMESPACE_NODE, or NAMESPACE_POD with the mappings in
+//     LinuxPodSandbox.
+//   - cgroup: NAMESPACE_CONTAINER or NAMESPACE_NODE, containers only.
+//
+// A runtime reports an entry for every namespace it knows. A missing entry
+// means NAMESPACE_UNKNOWN.
+message LinuxNamespaceInfo {
+  // Namespace type, as in LinuxNamespace.type.
+  string type = 1;
+  // Path of the namespace, if the runtime has one. A runtime can report a
+  // mode without a path. An empty path is not a statement about sharing.
+  string path = 2;
+  // How the namespace is shared.
+  NamespaceMode mode = 3;
+  // Id of the container whose namespace is used, for NAMESPACE_TARGET. A
+  // runtime reporting NAMESPACE_TARGET must set it. The namespace paths do
+  // not identify the container.
+  string target_id = 4;
 }
 
 // A container (linux) device.
@@ -577,7 +650,7 @@ message LinuxResources {
   OptionalString blockio_class = 4;
   OptionalString rdt_class = 5;
   map<string, string> unified = 6;
-  repeated LinuxDeviceCgroup devices = 7; // for NRI v1 emulation
+  repeated LinuxDeviceCgroup devices = 7;
   LinuxPids pids = 8;
 }
 

@@ -419,6 +419,53 @@ func TestAdjustment(t *testing.T) {
 	})
 }
 
+func TestAdjustNamespaceTypeNames(t *testing.T) {
+	accepted := []string{
+		api.NamespaceTypeNetwork,
+		api.NamespaceTypePID,
+		api.NamespaceTypeIPC,
+		api.NamespaceTypeUTS,
+		api.NamespaceTypeUser,
+		api.NamespaceTypeCgroup,
+		api.NamespaceTypeMount,
+		api.NamespaceTypeTime,
+	}
+
+	for _, nsType := range accepted {
+		t.Run("accepts "+nsType, func(t *testing.T) {
+			spec := makeSpec()
+			adjust := &api.ContainerAdjustment{
+				Linux: &api.LinuxContainerAdjustment{
+					Namespaces: []*api.LinuxNamespace{
+						{Type: nsType, Path: "/proc/1/ns/" + nsType},
+					},
+				},
+			}
+
+			xg := xgen.SpecGenerator(ocigen.New(spec))
+			require.NotNil(t, xg)
+			require.NoError(t, xg.Adjust(adjust))
+		})
+	}
+
+	for _, nsType := range []string{"net", "", "NETWORK"} {
+		t.Run("rejects "+nsType, func(t *testing.T) {
+			spec := makeSpec()
+			adjust := &api.ContainerAdjustment{
+				Linux: &api.LinuxContainerAdjustment{
+					Namespaces: []*api.LinuxNamespace{
+						{Type: nsType, Path: "/proc/1/ns/net"},
+					},
+				},
+			}
+
+			xg := xgen.SpecGenerator(ocigen.New(spec))
+			require.NotNil(t, xg)
+			require.ErrorContains(t, xg.Adjust(adjust), "unrecognized namespace")
+		})
+	}
+}
+
 type specOption func(*rspec.Spec)
 
 func withArgs(args ...string) specOption {

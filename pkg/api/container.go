@@ -44,3 +44,39 @@ func (x *Container) GetFinishedAtTime() time.Time {
 	}
 	return t
 }
+
+// GetEffectiveNamespace returns information about the given namespace of the
+// container, or nil if the runtime did not report that namespace.
+func (x *Container) GetEffectiveNamespace(nsType string) *LinuxNamespaceInfo {
+	return findNamespaceInfo(x.GetLinux().GetEffectiveNamespaces(), nsType)
+}
+
+// IsHostNetwork returns whether the container uses the network namespace of
+// the node, and whether the runtime reported it.
+func (x *Container) IsHostNetwork() (bool, bool) {
+	return isHostNamespace(x.GetEffectiveNamespace(NamespaceTypeNetwork))
+}
+
+// IsHostPid returns whether the container uses the pid namespace of the
+// node, and whether the runtime reported it.
+func (x *Container) IsHostPid() (bool, bool) {
+	return isHostNamespace(x.GetEffectiveNamespace(NamespaceTypePID))
+}
+
+// IsHostIpc returns whether the container uses the ipc namespace of the
+// node, and whether the runtime reported it.
+func (x *Container) IsHostIpc() (bool, bool) {
+	return isHostNamespace(x.GetEffectiveNamespace(NamespaceTypeIPC))
+}
+
+// IsHostUsers returns whether the container uses the user namespace of the
+// node, and whether the runtime reported it.
+func (x *Container) IsHostUsers() (bool, bool) {
+	return isHostNamespace(x.GetEffectiveNamespace(NamespaceTypeUser))
+}
+
+// IsHostCgroup returns whether the container uses the cgroup namespace of
+// the node, and whether the runtime reported it.
+func (x *Container) IsHostCgroup() (bool, bool) {
+	return isHostNamespace(x.GetEffectiveNamespace(NamespaceTypeCgroup))
+}

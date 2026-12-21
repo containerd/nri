@@ -20,6 +20,7 @@ import (
 	"context"
 	"flag"
 	"os"
+	"strings"
 
 	"github.com/sirupsen/logrus"
 
@@ -37,13 +38,32 @@ var (
 )
 
 func getNetworkNamespace(pod *api.PodSandbox) string {
-	// get the pod network namespace
-	for _, namespace := range pod.Linux.GetNamespaces() {
-		if namespace.Type == "network" {
-			return namespace.Path
-		}
+	var (
+		info = pod.GetEffectiveNamespace(api.NamespaceTypeNetwork)
+		path = info.GetPath()
+	)
+
+	if path == "" {
+		path = api.FindNamespace(pod.GetLinux().GetNamespaces(), api.NamespaceTypeNetwork).GetPath()
 	}
-	return "<host-network>"
+
+	switch {
+	case !info.IsReported():
+		if path == "" {
+			return "<unreported>"
+		}
+		return path + " <unreported>"
+	case info.IsHost():
+		if path == "" {
+			return "<host-network>"
+		}
+		return path + " <host-network>"
+	default:
+		if path == "" {
+			return "<" + strings.ToLower(strings.TrimPrefix(info.GetMode().String(), "NAMESPACE_")) + "-network>"
+		}
+		return path
+	}
 }
 
 func (p *plugin) Synchronize(_ context.Context, pods []*api.PodSandbox, containers []*api.Container) ([]*api.ContainerUpdate, error) {

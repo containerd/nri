@@ -161,6 +161,15 @@ func TestPluginConnection(t *testing.T) {
 						Name:      "pod0",
 						Uid:       "uid0",
 						Namespace: "default",
+						Linux: &api.LinuxPodSandbox{
+							EffectiveNamespaces: effectivePodNamespaces(),
+							UidMappings: []*api.LinuxIDMapping{
+								{HostId: 65536, ContainerId: 0, Length: 65536},
+							},
+							GidMappings: []*api.LinuxIDMapping{
+								{HostId: 65536, ContainerId: 0, Length: 65536},
+							},
+						},
 					},
 					"pod1": {
 						Id:        "pod1",
@@ -175,6 +184,9 @@ func TestPluginConnection(t *testing.T) {
 						PodSandboxId: "pod0",
 						Name:         "ctr0",
 						State:        api.ContainerState_CONTAINER_CREATED,
+						Linux: &api.LinuxContainer{
+							EffectiveNamespaces: effectiveCtrNamespaces(),
+						},
 					},
 					"ctr1": {
 						Id:           "ctr1",
@@ -3243,6 +3255,170 @@ func TestNRIVersionExchange(t *testing.T) {
 		require.Equal(t, runtimeName, s.plugins[0].RuntimeName())
 		require.Equal(t, runtimeVersion, s.plugins[0].RuntimeVersion())
 		require.Equal(t, nriVersion, s.plugins[0].RuntimeNRIVersion())
+	})
+}
+
+// effectivePodNamespaces returns the namespaces of a pod on the host network,
+// with its own pid, ipc and user namespaces.
+func effectivePodNamespaces() []*api.LinuxNamespaceInfo {
+	return []*api.LinuxNamespaceInfo{
+		{Type: api.NamespaceTypeNetwork, Mode: api.NamespaceMode_NAMESPACE_NODE},
+		{
+			Type: api.NamespaceTypePID,
+			Path: "/proc/1234/ns/pid",
+			Mode: api.NamespaceMode_NAMESPACE_POD,
+		},
+		{
+			Type: api.NamespaceTypeIPC,
+			Path: "/proc/1234/ns/ipc",
+			Mode: api.NamespaceMode_NAMESPACE_POD,
+		},
+		{
+			Type: api.NamespaceTypeUser,
+			Path: "/proc/1234/ns/user",
+			Mode: api.NamespaceMode_NAMESPACE_POD,
+		},
+	}
+}
+
+// effectiveCtrNamespaces returns the namespaces of a container of a pod on
+// the host network, with a pid and a cgroup namespace of its own.
+func effectiveCtrNamespaces() []*api.LinuxNamespaceInfo {
+	return []*api.LinuxNamespaceInfo{
+		{Type: api.NamespaceTypeNetwork, Mode: api.NamespaceMode_NAMESPACE_NODE},
+		{Type: api.NamespaceTypePID, Mode: api.NamespaceMode_NAMESPACE_CONTAINER},
+		{
+			Type: api.NamespaceTypeIPC,
+			Path: "/proc/1234/ns/ipc",
+			Mode: api.NamespaceMode_NAMESPACE_POD,
+		},
+		{
+			Type: api.NamespaceTypeUser,
+			Path: "/proc/1234/ns/user",
+			Mode: api.NamespaceMode_NAMESPACE_POD,
+		},
+		{Type: api.NamespaceTypeCgroup, Mode: api.NamespaceMode_NAMESPACE_CONTAINER},
+	}
+}
+
+func TestEffectiveNamespacesReachPlugins(t *testing.T) {
+	s := &Suite{}
+
+	newPod := func() *api.PodSandbox {
+		return &api.PodSandbox{
+			Id:        "pod0",
+			Name:      "pod0",
+			Uid:       "uid0",
+			Namespace: "default",
+			Linux: &api.LinuxPodSandbox{
+				EffectiveNamespaces: effectivePodNamespaces(),
+				UidMappings: []*api.LinuxIDMapping{
+					{HostId: 65536, ContainerId: 0, Length: 65536},
+				},
+				GidMappings: []*api.LinuxIDMapping{
+					{HostId: 65536, ContainerId: 0, Length: 65536},
+				},
+			},
+		}
+	}
+
+	newCtr := func() *api.Container {
+		return &api.Container{
+			Id:           "ctr0",
+			PodSandboxId: "pod0",
+			Name:         "ctr0",
+			State:        api.ContainerState_CONTAINER_CREATED,
+			Linux: &api.LinuxContainer{
+				EffectiveNamespaces: effectiveCtrNamespaces(),
+				Namespaces: []*api.LinuxNamespace{
+					{Type: api.NamespaceTypeIPC, Path: "/proc/1234/ns/ipc"},
+				},
+			},
+		}
+	}
+
+	t.Run("should relay pod and container namespaces unaltered", func(t *testing.T) {
+		s.Prepare(t, &mockRuntime{}, &mockPlugin{idx: "00", name: "test"})
+
+		var (
+			runtime = s.runtime
+			plugin  = s.plugins[0]
+			ctx     = context.Background()
+			pod     = newPod()
+			ctr     = newCtr()
+			seenPod *api.PodSandbox
+			seenCtr *api.Container
+		)
+
+		plugin.mask = api.MustParseEventMask("RunPodSandbox", "CreateContainer")
+		plugin.createContainer = func(_ *mockPlugin, p *api.PodSandbox, c *api.Container) (*api.ContainerAdjustment, []*api.ContainerUpdate, error) {
+			seenPod, seenCtr = p, c
+			return nil, nil, nil
+		}
+
+		s.Startup()
+
+		require.NoError(t, runtime.startStopPodAndContainer(ctx, pod, ctr))
+
+		require.True(t, protoEqual(plugin.pods["pod0"], pod),
+			protoDiff(plugin.pods["pod0"], pod))
+		require.True(t, protoEqual(seenPod, pod), protoDiff(seenPod, pod))
+		require.True(t, protoEqual(seenCtr, ctr), protoDiff(seenCtr, ctr))
+	})
+
+	t.Run("should keep namespace adjustments out of the effective namespaces", func(t *testing.T) {
+		s.Prepare(t, &mockRuntime{},
+			&mockPlugin{idx: "00", name: "adjuster"},
+			&mockPlugin{idx: "10", name: "observer"},
+		)
+
+		var (
+			runtime  = s.runtime
+			adjuster = s.plugins[0]
+			observer = s.plugins[1]
+			ctx      = context.Background()
+			pod      = newPod()
+			ctr      = newCtr()
+			seenCtr  *api.Container
+		)
+
+		for _, p := range []*mockPlugin{adjuster, observer} {
+			p.mask = api.MustParseEventMask("RunPodSandbox", "CreateContainer")
+		}
+
+		adjuster.createContainer = func(_ *mockPlugin, _ *api.PodSandbox, _ *api.Container) (*api.ContainerAdjustment, []*api.ContainerUpdate, error) {
+			adjust := &api.ContainerAdjustment{}
+			adjust.JoinNamespace(api.NamespaceTypeIPC, "/run/netns/adjusted")
+			return adjust, nil, nil
+		}
+		observer.createContainer = func(_ *mockPlugin, _ *api.PodSandbox, c *api.Container) (*api.ContainerAdjustment, []*api.ContainerUpdate, error) {
+			seenCtr = c
+			return nil, nil, nil
+		}
+
+		s.Startup()
+
+		require.NoError(t, runtime.startStopPodAndContainer(ctx, pod, ctr))
+		require.NotNil(t, seenCtr)
+
+		require.Equal(t, "/run/netns/adjusted",
+			api.FindNamespace(seenCtr.GetLinux().GetNamespaces(), api.NamespaceTypeIPC).GetPath(),
+			"the adjustment of the first plugin must reach the second plugin")
+
+		require.True(t,
+			protoEqual(
+				&api.LinuxContainer{EffectiveNamespaces: seenCtr.GetLinux().GetEffectiveNamespaces()},
+				&api.LinuxContainer{EffectiveNamespaces: effectiveCtrNamespaces()},
+			),
+			protoDiff(
+				&api.LinuxContainer{EffectiveNamespaces: seenCtr.GetLinux().GetEffectiveNamespaces()},
+				&api.LinuxContainer{EffectiveNamespaces: effectiveCtrNamespaces()},
+			),
+		)
+
+		host, reported := seenCtr.IsHostNetwork()
+		require.True(t, host)
+		require.True(t, reported)
 	})
 }
 

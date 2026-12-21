@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	rspec "github.com/opencontainers/runtime-spec/specs-go"
+
+	"github.com/containerd/nri/pkg/api"
 )
 
 // Generator implements [generate.UnderlyingGenerator] directly on an *rspec.Spec,
@@ -176,21 +178,21 @@ func (g *Generator) RemoveLinuxNamespace(ns string) error {
 
 func namespaceType(ns string) (rspec.LinuxNamespaceType, error) {
 	switch ns {
-	case "network":
+	case api.NamespaceTypeNetwork:
 		return rspec.NetworkNamespace, nil
-	case "pid":
+	case api.NamespaceTypePID:
 		return rspec.PIDNamespace, nil
-	case "mount":
+	case api.NamespaceTypeMount:
 		return rspec.MountNamespace, nil
-	case "ipc":
+	case api.NamespaceTypeIPC:
 		return rspec.IPCNamespace, nil
-	case "uts":
+	case api.NamespaceTypeUTS:
 		return rspec.UTSNamespace, nil
-	case "user":
+	case api.NamespaceTypeUser:
 		return rspec.UserNamespace, nil
-	case "cgroup":
+	case api.NamespaceTypeCgroup:
 		return rspec.CgroupNamespace, nil
-	case "time":
+	case api.NamespaceTypeTime:
 		return rspec.TimeNamespace, nil
 	default:
 		return "", fmt.Errorf("unrecognized namespace %q", ns)

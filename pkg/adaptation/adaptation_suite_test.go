@@ -565,6 +565,11 @@ func TestPluginContainerCreationAdjustments(t *testing.T) {
 				},
 			})
 
+		case "linux scheduler ext":
+			a.SetLinuxScheduler(&api.LinuxScheduler{
+				Policy: api.LinuxSchedulerPolicy_SCHED_EXT,
+			})
+
 		case "linux sysctl":
 			a.SetLinuxSysctl("net.core.somaxconn", "256")
 
@@ -846,6 +851,13 @@ func TestPluginContainerCreationAdjustments(t *testing.T) {
 						Flags: []api.LinuxSchedulerFlag{
 							api.LinuxSchedulerFlag_SCHED_FLAG_RESET_ON_FORK,
 						},
+					},
+				},
+			}))
+			t.Run("adjust linux scheduler to SCHED_EXT", runTable("linux scheduler ext", &api.ContainerAdjustment{
+				Linux: &api.LinuxContainerAdjustment{
+					Scheduler: &api.LinuxScheduler{
+						Policy: api.LinuxSchedulerPolicy_SCHED_EXT,
 					},
 				},
 			}))

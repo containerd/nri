@@ -181,6 +181,23 @@ func TestAdjustment(t *testing.T) {
 			},
 		},
 		{
+			doc: "linux scheduler SCHED_EXT",
+			adjust: &api.ContainerAdjustment{
+				Linux: &api.LinuxContainerAdjustment{
+					Scheduler: &api.LinuxScheduler{
+						Policy: api.LinuxSchedulerPolicy_SCHED_EXT,
+						Nice:   5,
+					},
+				},
+			},
+			expected: func() *rspec.Spec {
+				return makeSpec(withScheduler(&rspec.Scheduler{
+					Policy: rspec.LinuxSchedulerPolicy("SCHED_EXT"),
+					Nice:   5,
+				}))
+			},
+		},
+		{
 			doc: "pids limit",
 			adjust: &api.ContainerAdjustment{
 				Linux: &api.LinuxContainerAdjustment{
@@ -500,6 +517,15 @@ func ensureCPU(spec *rspec.Spec) *rspec.LinuxCPU {
 		spec.Linux.Resources.CPU = &rspec.LinuxCPU{}
 	}
 	return spec.Linux.Resources.CPU
+}
+
+func withScheduler(scheduler *rspec.Scheduler) specOption {
+	return func(spec *rspec.Spec) {
+		if spec.Process == nil {
+			spec.Process = &rspec.Process{}
+		}
+		spec.Process.Scheduler = scheduler
+	}
 }
 
 func withPidsLimit(v int64) specOption {

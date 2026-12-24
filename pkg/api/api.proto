@@ -673,6 +673,7 @@ enum LinuxSchedulerPolicy {
   SCHED_ISO = 5;
   SCHED_IDLE = 6;
   SCHED_DEADLINE = 7;
+  SCHED_EXT = 8;
 }
 
 enum LinuxSchedulerFlag {
